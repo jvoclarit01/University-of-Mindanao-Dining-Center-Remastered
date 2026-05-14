@@ -35,8 +35,19 @@ Route::get('/main', function () {
     };
 })->middleware('auth');
 
+// ============================================================================
+// Per UMDC-ISP-2026-02 §4.11.1 (write-endpoint throttling, RISK-003):
+//   - 'throttle:writes' caps a user to 60 state-changing calls per minute
+//     (defined in AppServiceProvider). Applied at the group level — GETs in
+//     the same group share the bucket but 60/min is far above any UI's
+//     natural read pace, so reads are not impacted in practice.
+//   - 'throttle:mutations.sensitive' (10/min) is layered on the highest-risk
+//     individual routes called out in §4.3.b: price edits, product/ingredient
+//     deletion, and manual stock-out.
+// ============================================================================
+
 // === Kitchen Production Routes (Admin + Kitchen Manager) ===
-Route::middleware(['auth', 'role:admin,kitchen_manager'])->group(function () {
+Route::middleware(['auth', 'role:admin,kitchen_manager', 'throttle:writes'])->group(function () {
     Route::get('/kitchenproduction', [KitchenProductionController::class, 'index'])->name('kp');
     Route::post('/kitchen/start-production', [KitchenProductionController::class, 'startProduction'])->name('kitchen.startProduction');
     Route::patch('/kitchen/update-status/{id}', [KitchenProductionController::class, 'updateStatus'])->name('kitchen.updateStatus');
@@ -48,7 +59,7 @@ Route::middleware(['auth', 'role:admin,kitchen_manager'])->group(function () {
 });
 
 // === Recipe Management (Admin only) ===
-Route::middleware(['auth', 'role:admin'])->group(function () {
+Route::middleware(['auth', 'role:admin', 'throttle:writes'])->group(function () {
     Route::post('/recipes', [RecipeController::class, 'store'])->name('recipes.store');
     Route::put('/recipes/{recipe}', [RecipeController::class, 'update'])->name('recipes.update');
     Route::delete('/recipes/{recipe}', [RecipeController::class, 'destroy'])->name('recipes.destroy');
@@ -72,38 +83,47 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 Route::get('/analysisandreporting', function () {return redirect()->route('reports.dashboard');})->name('ar')->middleware(['auth', 'role:admin']);
 
 // === Point of Sales Routes (Admin + Cashier) ===
-Route::middleware(['auth', 'role:admin,cashier'])->group(function () {
+Route::middleware(['auth', 'role:admin,cashier', 'throttle:writes'])->group(function () {
     Route::get('/pointofsales', [POSController::class, 'index'])->name('pos');
     Route::post('/pos/checkout', [POSController::class, 'checkout'])->name('pos.checkout');
     Route::get('/transactionhistory', [POSController::class, 'history'])->name('POShistory');
 });
 
 // === Inventory Management (Admin + Inventory Manager) ===
-Route::middleware(['auth', 'role:admin,inventory_manager'])->group(function () {
+Route::middleware(['auth', 'role:admin,inventory_manager', 'throttle:writes'])->group(function () {
     Route::get('/stockhistory', [IngredientController::class, 'auditLog'])->name('stock-history');
     Route::get('/inventorymanagement', [IngredientController::class, 'index'])->name('im');
     Route::post('/ingredients', [IngredientController::class, 'store'])->name('ingredients.store');
     Route::put('/ingredients/{ingredient}', [IngredientController::class, 'update'])->name('ingredients.update');
     Route::post('/ingredients/stock-in', [IngredientController::class, 'stockIn'])->name('ingredients.stockIn');
-    Route::post('/ingredients/stock-out', [IngredientController::class, 'stockOut'])->name('ingredients.stockOut');
+    Route::post('/ingredients/stock-out', [IngredientController::class, 'stockOut'])
+        ->middleware('throttle:mutations.sensitive')
+        ->name('ingredients.stockOut');
     Route::get('/ingredient-history', [IngredientController::class, 'ingredientHistory'])->name('ingredient-history');
     Route::post('/products/stock-in', [IngredientController::class, 'stockInProduct'])->name('products.stockIn');
 });
 
-// Delete ingredients — Admin only
-Route::delete('/ingredients/{ingredients}', [IngredientController::class, 'destroy'])->name('ingredients.destroy')->middleware(['auth', 'role:admin']);
+// Delete ingredients — Admin only (sensitive mutation)
+Route::delete('/ingredients/{ingredients}', [IngredientController::class, 'destroy'])
+    ->middleware(['auth', 'role:admin', 'throttle:writes', 'throttle:mutations.sensitive'])
+    ->name('ingredients.destroy');
 
 // Stock Reconciliation (Admin only)
 Route::get('/ingredients/reconcile', [IngredientController::class, 'reconcile'])->name('ingredients.reconcile')->middleware(['auth', 'role:admin']);
 
 // === Menu & Pricing Routes (Admin) ===
-Route::middleware(['auth', 'role:admin'])->group(function () {
+Route::middleware(['auth', 'role:admin', 'throttle:writes'])->group(function () {
     Route::get('/menuandpricing', [ProductController::class, 'index'])->name('mp');
     Route::get('/menuandpricing/{product}/edit', [ProductController::class, 'edit'])->name('editMP');
-    Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+    // Price modifications and product deletion are §4.3.b sensitive mutations.
+    Route::put('/products/{product}', [ProductController::class, 'update'])
+        ->middleware('throttle:mutations.sensitive')
+        ->name('products.update');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::post('/products/{product}/waste', [ProductController::class, 'waste'])->name('products.waste');
-    Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+    Route::delete('/products/{product}', [ProductController::class, 'destroy'])
+        ->middleware('throttle:mutations.sensitive')
+        ->name('products.destroy');
     Route::get('/pricinghistory', [ProductAuditLogController::class, 'index'])->name('pricing-history');
     Route::get('/wastelogs', [ProductAuditLogController::class, 'wasteLogs'])->name('waste.logs');
 });
