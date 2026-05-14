@@ -19,6 +19,11 @@ class UserFactory extends Factory
     /**
      * Define the model's default state.
      *
+     * The factory password is fixed for test-fixture predictability only.
+     * It is NEVER used by the production seeder (see DatabaseSeeder, which
+     * generates a per-run random bootstrap password). Tests that need to
+     * log in should pass an explicit password to ->create([...]).
+     *
      * @return array<string, mixed>
      */
     public function definition(): array
@@ -29,7 +34,7 @@ class UserFactory extends Factory
             'role' => 'staff',
             'is_active' => true,
             'email' => fake()->unique()->safeEmail(),
-            'password' => static::$password ??= Hash::make('password'),
+            'password' => static::$password ??= Hash::make('factory-fixture-only'),
         ];
     }
 }
