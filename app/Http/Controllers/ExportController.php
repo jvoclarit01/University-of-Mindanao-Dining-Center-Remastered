@@ -167,19 +167,19 @@ class ExportController extends Controller
         }
         $rows = $query->get();
 
-        return response()->streamDownload(function () use ($title, $dateLabel, $headers, $data) {
-            $handle = fopen('php://output', 'w');
-            fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($handle, [$title]);
-            fputcsv($handle, [$dateLabel]);
-            fputcsv($handle, ['Generated: ' . now()->format('m/d/Y h:i A')]);
-            fputcsv($handle, []);
-            fputcsv($handle, $headers);
-            foreach ($data as $row) fputcsv($handle, $row);
-            fputcsv($handle, []);
-            fputcsv($handle, ['Total Records: ' . count($data)]);
-            fclose($handle);
-        }, $fullFilename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return $this->streamCsv('Waste Logs', $request,
+            ['Product Name', 'Action', 'Date & Time', 'User', 'Old Price'],
+            $rows->map(function ($log) {
+                return [
+                    $log->product_name,
+                    $log->action,
+                    $log->created_at->format('m/d/Y h:i A'),
+                    $log->user ? $log->user->first_name . ' ' . $log->user->last_name : 'System',
+                    $log->old_price ?? '-',
+                ];
+            })->toArray(),
+            'waste-logs'
+        );
     }
 
     // ──────── Cost & Variance Report ────────
