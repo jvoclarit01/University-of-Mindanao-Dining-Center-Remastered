@@ -19,11 +19,12 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'first_name', // Add this
-        'last_name',  // Add this
-        'role',       // Add this
-        'password',
-        'is_active',  // Add this
+        'first_name',
+        'last_name',
+        'role',
+        'is_active',
+        'failed_login_attempts',
+        'locked_until',
     ];
 
     /**
@@ -44,8 +45,19 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'email_verified_at'      => 'datetime',
+            'locked_until'           => 'datetime',
+            'failed_login_attempts'  => 'integer',
+            'is_active'              => 'boolean',
+            'password'               => 'hashed',
         ];
+    }
+
+    /**
+     * Whether the account is currently locked out under §4.10.f.
+     */
+    public function isLockedOut(): bool
+    {
+        return $this->locked_until !== null && $this->locked_until->isFuture();
     }
 }
