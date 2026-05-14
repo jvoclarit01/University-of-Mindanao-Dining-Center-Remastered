@@ -1,11 +1,14 @@
 <?php
 namespace App\Models;
+use App\Models\Concerns\ImmutableAuditLog;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Ingredient;
 use App\Models\User;
 
 class IngredientAuditLog extends Model
-{   
+{
+    use ImmutableAuditLog;
+
     protected $fillable = [
         'user_id',
         'ingredient_id',
