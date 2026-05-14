@@ -24,6 +24,13 @@ Route::post('/logout', function (\Illuminate\Http\Request $request) {
     return redirect()->route('login');
 })->middleware('auth')->name('logout');
 
+// Password change — authenticated self-service. No anonymous reset by design
+// for shared POS terminals (UMDC-ISP-2026-02 §4.10.f, audit recommendation).
+Route::middleware('auth')->group(function () {
+    Route::get('/password/change',  [\App\Http\Controllers\PasswordController::class, 'edit'])->name('password.edit');
+    Route::post('/password/change', [\App\Http\Controllers\PasswordController::class, 'update'])->name('password.update');
+});
+
 // Main dashboard route — redirect to role-specific page
 Route::get('/main', function () {
     $role = auth()->user()->role;
