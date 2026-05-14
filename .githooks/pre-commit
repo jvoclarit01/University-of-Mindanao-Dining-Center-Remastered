@@ -1,0 +1,93 @@
+#!/bin/bash
+# UMDC pre-commit secret scanner
+# Ref: UMDC-ISP-2026-02 §4.11.3 / UMDC-SECPLAN-2026-01 P2-H
+#
+# Blocks commits that contain:
+#   - bcrypt hashes  ($2a$ / $2b$ / $2y$)
+#   - PEM private keys
+#   - AWS access keys / generic API key patterns
+#   - hardcoded password assignments with non-trivial values
+#   - filenames known to have leaked PII previously (users.sql, fix_db.php, etc.)
+
+set -e
+
+# Only scan files actually staged for commit (not the whole tree)
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+if [ -z "$staged" ]; then
+    exit 0
+fi
+
+# --- 1. Forbidden filenames ---
+forbidden_regex='^(users\.sql|fix_db\.php|build_output\.txt|migrate_output\.txt|\.env|\.env\.production|\.env\.backup|auth\.json)$'
+bad_names=$(echo "$staged" | grep -E "$forbidden_regex" || true)
+if [ -n "$bad_names" ]; then
+    echo "------------------------------------------------------------"
+    echo "pre-commit: REJECTED — forbidden filename(s) staged:"
+    echo "$bad_names"
+    echo "These files have leaked PII or credentials historically and"
+    echo "are blocked by .gitignore + this hook (UMDC-ISP-2026-02 §4.11.3)."
+    echo "------------------------------------------------------------"
+    exit 1
+fi
+
+# --- 2. Content scan on each staged file ---
+# Skip binary files; skip the policy and audit docs (they intentionally
+# reference these patterns by name as examples).
+allowlist_regex='^(Documents/(Security-Audit-Report|Information-Security-Policy-v2|Security-Implementation-Plan|Progress-Report)\.md|\.githooks/pre-commit)$'
+
+hit=0
+while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    # Skip allowlisted docs (audit + policy intentionally describe the patterns)
+    if echo "$f" | grep -Eq "$allowlist_regex"; then
+        continue
+    fi
+    # Skip binary
+    if git diff --cached --numstat -- "$f" | awk '{print $1}' | grep -q '^-$'; then
+        continue
+    fi
+
+    content=$(git show ":$f" 2>/dev/null || true)
+    [ -z "$content" ] && continue
+
+    # bcrypt hash
+    if echo "$content" | grep -Eq '\$2[ayb]\$[0-9]{2}\$'; then
+        echo "pre-commit: bcrypt hash detected in $f"
+        hit=1
+    fi
+    # PEM private key
+    if echo "$content" | grep -Eq 'BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY'; then
+        echo "pre-commit: private key detected in $f"
+        hit=1
+    fi
+    # AWS access key id
+    if echo "$content" | grep -Eq 'AKIA[0-9A-Z]{16}'; then
+        echo "pre-commit: AWS access key id detected in $f"
+        hit=1
+    fi
+    # Hardcoded password assignment (heuristic — flags non-empty values >=6 chars)
+    if echo "$content" | grep -Eq "(password|passwd|pwd|secret|api[_-]?key)\s*=\s*['\"][^'\"]{6,}['\"]"; then
+        # Don't flag obvious placeholders or .example files
+        case "$f" in
+            *.example|*example*) ;;
+            *)
+                echo "pre-commit: hardcoded credential pattern in $f"
+                hit=1
+                ;;
+        esac
+    fi
+done <<EOF
+$staged
+EOF
+
+if [ "$hit" -ne 0 ]; then
+    echo "------------------------------------------------------------"
+    echo "pre-commit: REJECTED — possible secret(s) detected above."
+    echo "If this is a false positive, justify in the commit message"
+    echo "and bypass ONLY with explicit ISO approval (--no-verify is"
+    echo "logged as a security event per UMDC-ISP-2026-02 §4.14.1)."
+    echo "------------------------------------------------------------"
+    exit 1
+fi
+
+exit 0
