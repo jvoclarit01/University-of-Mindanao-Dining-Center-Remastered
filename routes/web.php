@@ -15,6 +15,15 @@ use App\Http\Controllers\ExportController;
 Route::get('/', function () {return view('login');})->name('login');
 Route::post('/login', [AuthorizationController::class, 'login'])->name('login.submit')->middleware('throttle:5,2');
 
+// Logout — POST only, CSRF-protected, fully invalidates the session.
+// Ref: UMDC-ISP-2026-02 §4.10.d.4 (real logout) | UMDC-AUDIT-2026-02 F-02 / RISK-012.
+Route::post('/logout', function (\Illuminate\Http\Request $request) {
+    \Illuminate\Support\Facades\Auth::logout();
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+    return redirect()->route('login');
+})->middleware('auth')->name('logout');
+
 // Main dashboard route — redirect to role-specific page
 Route::get('/main', function () {
     $role = auth()->user()->role;
