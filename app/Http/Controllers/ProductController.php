@@ -60,7 +60,16 @@ class ProductController extends Controller
             'name'     => 'required|string|unique:products,name,' . $product->id,
             'category' => 'required|in:drinks,snacks,meals,ready_made',
             'price'    => 'required|numeric|min:0.01',
-            'image'    => 'nullable|image|mimes:jpg,jpeg,png',
+            // File upload hardening per UMDC-ISP-2026-02 §4.11.1 (RISK-009):
+            // explicit allowlist of MIME types, 2 MB cap, sane dimension bounds
+            // so a polyglot or oversized payload is rejected at the validator.
+            'image'    => [
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png',
+                'max:2048',
+                'dimensions:min_width=64,min_height=64,max_width=2400,max_height=2400',
+            ],
         ]);
 
         $oldValues = [
@@ -131,7 +140,16 @@ class ProductController extends Controller
             'name'     => 'required|string|unique:products,name',
             'category' => 'required|in:drinks,snacks,meals,ready_made',
             'price'    => 'required|numeric|min:0.01',
-            'image'    => 'nullable|image|mimes:jpg,jpeg,png',
+            // File upload hardening per UMDC-ISP-2026-02 §4.11.1 (RISK-009):
+            // explicit allowlist of MIME types, 2 MB cap, sane dimension bounds
+            // so a polyglot or oversized payload is rejected at the validator.
+            'image'    => [
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png',
+                'max:2048',
+                'dimensions:min_width=64,min_height=64,max_width=2400,max_height=2400',
+            ],
         ]);
 
         $imagePath = null;
