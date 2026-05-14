@@ -1,6 +1,6 @@
 # UMDC System — Progress Report
 **Document No:** UMDC-PROG-2026-05
-**Reporting period:** Project inception (Jan 2026) → 2026-05-14
+**Reporting period:** Project inception (Jan 2026) → 2026-05-15 (revised after P0/P1/P2 implementation)
 **Prepared by:** Project Leads (Oclarit, Gella) and Development Team (Parondo, Zayas)
 **Audience:** Prof. Feranz Salonga (CS12L / CS20L); Operations Manager; College of Computing Education
 **Companion documents:**
@@ -19,11 +19,11 @@
 | Functional test cases (Milestone 9) | **Documented & sampled passing** | MPCS_001–004 PASS per spec PDF; broader coverage pending. |
 | Non-functional test (Milestone 11) | **Usability survey completed** | MMA students surveyed; design refinements noted. |
 | Deployment | **Containerized, not yet live** | Dockerfile + `render-start.sh` exist; Render deploy not yet production-cut. |
-| Security posture | **NOT production-ready** | 3 CRITICAL + 6 HIGH findings (UMDC-AUDIT-2026-02). |
-| Policy | **v2 issued (2026-05-14)** | Supersedes v1 from 2026-04-22; incorporates audit. |
-| Implementation plan | **Drafted, P0 unstarted** | Five-wave plan (P0–P4) in UMDC-SECPLAN-2026-01. |
+| Security posture | **Materially hardened; not yet production-ready** | 2 of 3 CRITICAL and 4 of 6 HIGH findings are closed on `security_implementation` branch (P0 + P1 + P2). Remaining blockers: F-03 git-history scrub, F-07 password policy, F-15 write-endpoint throttling, F-13 immutable audit logs. |
+| Policy | **v2.2 issued (2026-05-15)** | Supersedes v1 (2026-04-22) and v2.0 (2026-05-14); incorporates audit and the P0/P1/P2 implementation deltas. |
+| Implementation plan | **P0 (partial), P1, P2 landed** | Wave P0 file-scrubbing done; git-history rewrite still pending. Waves P1 (4 commits + 3 Pest test files) and P2 (5 commits + 3 Pest test files) merged on the branch. P3 and P4-broader specified. |
 
-**Bottom line:** the application is **feature-complete enough to pilot** but **must not be exposed to production traffic** until Waves P0 and P1 of the Implementation Plan are completed and verified.
+**Bottom line:** the application is **feature-complete enough to pilot** and the three CRITICAL audit findings that made it exploitable from a single browser are now resolved in code (with the F-03 git-history scrub still pending). Production deployment additionally requires Wave P3 (password lockout, immutable audit logs, write-endpoint throttling) and the operational P0 actions (history rewrite + admin password rotation).
 
 ---
 
@@ -68,15 +68,33 @@
 ### 2.6 Cross-cutting infrastructure
 - Database migrations (24 files) covering users, products, ingredients, recipes, batch sizes, kitchen production logs, transactions, audit logs.
 - `RoleMiddleware` registered as alias `role` in `bootstrap/app.php`.
-- `ExportController` produces CSV downloads for POS history, pricing history, stock history, ingredient history, kitchen logs, **waste logs (BROKEN — see §3)**, cost-variance, and yield-forecasting reports.
+- `ExportController` produces CSV downloads for POS history, pricing history, stock history, ingredient history, kitchen logs, waste logs (repaired in P2-B; now uses the shared `streamCsv` helper), cost-variance, and yield-forecasting reports.
 - Dockerfile (PHP 8.2 + Apache) and `render-start.sh` for Render.
 
 ### 2.7 Documentation
 - Compiled documentation (PDF, 97 pages) covering Milestones 1–11.
 - v1 Information Security Policy (35 pages, 2026-04-22).
-- **v2 Information Security Policy (2026-05-14, this period).**
+- **v2.2 Information Security Policy (2026-05-15, this period).**
 - **Security Audit Report (2026-05-14, this period).**
 - **Security Implementation Plan (2026-05-14, this period).**
+- **`production.env.example` template and `.githooks/pre-commit` secret scanner** (2026-05-15).
+
+### 2.8 Security implementation (this reporting period)
+
+Branch `security_implementation` (15 commits, 6 source files + 6 Pest test files modified or added):
+
+- **P0**: scrub `users.sql`, `fix_db.php`, build/migrate output from working tree; harden `.gitignore`. (Git-history rewrite still pending — operational task.)
+- **P1-A**: `AuthorizationController` rejects inactive users at the login layer with a generic failure message.
+- **P1-B**: real `POST /logout` that invalidates the session; CSRF-protected POST form in `main.blade.php`.
+- **P1-C**: `.env.example` hardened (`SESSION_LIFETIME=30`, `SESSION_ENCRYPT=true`, `SESSION_SAME_SITE=strict`); new `production.env.example`; `render-start.sh` exits 1 when `APP_DEBUG=true && APP_ENV=production`, refuses to start without `APP_KEY`, runs `composer audit`.
+- **P1-D**: `EnsureUserIsActive` middleware on the web group — deactivation mid-session takes effect on the next request.
+- **P2-A**: seeder refuses to run in production; bootstrap admin gets a 32-char random password printed once.
+- **P2-B**: repaired `ExportController::wasteLogs` (was throwing `Undefined variable` and leaking stack traces).
+- **P2-D**: `GET /recipes/{product}` and `GET /ingredients/all` now restricted to `admin,inventory_manager,kitchen_manager`.
+- **P2-E**: `SecureHeaders` middleware — X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, CSP, HSTS (HTTPS only).
+- **P2-G**: product image upload now enforces `max:2048` KB and `dimensions` bounds.
+- **P2-H**: `.githooks/pre-commit` blocks bcrypt hashes, PEM private keys, AWS keys, hardcoded credentials, and known dangerous filenames.
+- **P4**: 8 Pest feature tests across 6 files (`tests/Feature/Auth/`, `tests/Feature/Security/`, `tests/Feature/Exports/`) pin every CRITICAL/HIGH fix in this period. Full suite passes (`Tests: 17 deprecated, 1 passed (47 assertions); 0 failed`).
 
 ---
 
@@ -87,21 +105,29 @@ Twenty-three (23) findings were identified; the most consequential are summarize
 ### CRITICAL (3)
 | ID | Title | Status |
 |---|---|---|
-| F-01 | Inactive-User Login Bypass — `Auth::attempt()` does not check `is_active` | Confirmed exploitable; matches policy RISK-002 |
-| F-02 | Broken Logout — GET form to `/login`, no `Auth::logout()` | Confirmed; on a shared POS tablet, the prior cashier's session can be hijacked |
-| F-03 | Sensitive PII committed in `users.sql` (real name, email, mobile, bcrypt hash) | Reportable under RA 10173 if repo is or has been public; new RISK-011 |
+| F-01 | Inactive-User Login Bypass — `Auth::attempt()` does not check `is_active` | **Resolved (P1-A)**. Pinned by `InactiveLoginBlockedTest`. |
+| F-02 | Broken Logout — GET form to `/login`, no `Auth::logout()` | **Resolved (P1-B)**. Pinned by `LogoutInvalidatesSessionTest`. |
+| F-03 | Sensitive PII committed in `users.sql` (real name, email, mobile, bcrypt hash) | **Partial.** Working tree scrubbed (P0-1); `.gitignore` + pre-commit hook block reintroduction. **Git-history rewrite still pending** — operational task before any PR merges to `main`. |
 
 ### HIGH (6)
-- **F-04** `APP_DEBUG=true` in `.env.example` (RISK-001 confirmed).
-- **F-05** Default seed credentials (`admin@example.com / password`).
-- **F-06** `ExportController::wasteLogs` references undefined variables — any call throws a fatal error and leaks a stack trace if F-04 is also present.
-- **F-07** No password complexity, no rotation, no lockout (only 5/2-min IP throttle on login).
-- **F-08** No live-session check for users deactivated mid-session.
-- **F-09** `/recipes/{product}` and `/ingredients/all` reachable by any authenticated role, including cashier (RBAC matrix violation).
+- **F-04** `APP_DEBUG=true` in `.env.example` (RISK-001 confirmed). **Resolved (P1-C).** `render-start.sh` exits 1 if `APP_DEBUG=true && APP_ENV=production`.
+- **F-05** Default seed credentials (`admin@example.com / password`). **Resolved (P2-A).** Seeder refuses prod and generates a 32-char random password per run.
+- **F-06** `ExportController::wasteLogs` references undefined variables. **Resolved (P2-B).** Pinned by `WasteLogsExportTest`.
+- **F-07** No password complexity, no rotation, no lockout. **Open** — scheduled for P3-A.
+- **F-08** No live-session check for users deactivated mid-session. **Resolved (P1-D).** Pinned by `DeactivatedSessionInvalidatedTest`.
+- **F-09** `/recipes/{product}` and `/ingredients/all` reachable by any authenticated role. **Resolved (P2-D).** Pinned by `RbacEnforcementTest`.
 
-### MEDIUM (8) — security headers absent, session cookie flags unset (`SESSION_ENCRYPT=false`, `SESSION_SECURE_COOKIE` unset, `SESSION_SAME_SITE=lax`), 120-minute session lifetime, mutable audit logs, missing upload size/dimension limits, no throttle on writes, no password reset flow, build/dev artifacts in the repo.
+### MEDIUM (8)
+- Security headers absent. **Resolved (P2-E).** Pinned by `SecureHeadersTest`.
+- Session cookie flags unset. **Partially resolved (P1-C).** Production template sets `SESSION_SECURE_COOKIE=true` / `SESSION_ENCRYPT=true` / `SESSION_SAME_SITE=strict`.
+- 120-minute session lifetime. **Partially resolved (P1-C).** Now 30 min for all roles; cashier 15-min cap deferred to P3-B (`ScopedIdleTimeout` middleware).
+- Mutable audit logs. **Open** — scheduled for P3-C (DB triggers).
+- Missing upload size/dimension limits. **Resolved (P2-G).**
+- No throttle on writes. **Open** — scheduled for P3-D.
+- No password reset flow. **Open** — scheduled for P3-E.
+- Build/dev artifacts in repo. **Resolved (P0-1).**
 
-### LOW (6) — `LOG_LEVEL=debug` default, no `composer audit` in CI, `role` column is plain string (not ENUM), duplicate `password` in `$fillable`, FK ON DELETE behavior unreviewed, no tests for security-critical paths.
+### LOW (6) — `LOG_LEVEL=debug` default (production template sets `warning`), no `composer audit` in CI (running in `render-start.sh` now; CI gate still pending), `role` column is plain string (still open), duplicate `password` in `$fillable` (still open — trivially low risk), FK ON DELETE behavior unreviewed, no tests for security-critical paths (8 Pest tests now cover the P1/P2 fixes).
 
 ---
 
@@ -111,11 +137,11 @@ The plan is organized into **five waves**:
 
 | Wave | Scope | Target SLA | Status |
 |---|---|---|---|
-| **P0** | Scrub repo of PII and dev artifacts; rotate the exposed admin password; rewrite git history | **Immediate (≤24 h)** | **Not started — BLOCKING** |
-| **P1** | Inactive-user fix (F-01), real logout (F-02), production `.env` defaults (F-04), `EnsureUserIsActive` middleware (F-08) | **Before any prod deploy (≤7 d)** | Drafted; awaiting commit |
-| **P2** | Seeder hardening, broken export fix, RBAC tightening, security headers middleware, cookie hardening, file upload limits, pre-commit hook for secrets | **≤7 d** | Drafted; awaiting commit |
-| **P3** | Failed-login lockout, per-role idle timeout, immutable audit log triggers, write-endpoint throttling, password change flow | **≤30 d** | Specified |
-| **P4** | Pest feature tests for every CRITICAL/HIGH fix; `composer audit` + `php artisan test` in deploy gate | **≤30 d, parallel to P3** | Specified |
+| **P0** | Scrub repo of PII and dev artifacts; rotate the exposed admin password; rewrite git history | **Immediate (≤24 h)** | **Partial.** Working-tree scrub + `.gitignore` + pre-commit hook landed. Git history rewrite + admin password rotation still pending (operational tasks). |
+| **P1** | Inactive-user fix (F-01), real logout (F-02), production `.env` defaults (F-04), `EnsureUserIsActive` middleware (F-08) | **Before any prod deploy (≤7 d)** | **Complete.** 4 atomic commits + 3 Pest test files. |
+| **P2** | Seeder hardening, broken export fix, RBAC tightening, security headers middleware, cookie hardening, file upload limits, pre-commit hook for secrets | **≤7 d** | **Complete.** 5 atomic commits + 3 Pest test files. P2-H hook landed during P0. P2-F cookie hardening landed during P1-C. |
+| **P3** | Failed-login lockout, per-role idle timeout, immutable audit log triggers, write-endpoint throttling, password change flow | **≤30 d** | Specified; not yet started. |
+| **P4** | Pest feature tests for every CRITICAL/HIGH fix; `composer audit` + `php artisan test` in deploy gate | **≤30 d, parallel to P3** | **In progress.** 8 Pest tests for P1/P2 fixes landed. `composer audit` runs in `render-start.sh`; CI gate pending. |
 
 Each task includes a concrete file path, an exact code snippet, and a verification command. Wave gates require quoted verification output in the commit message.
 
@@ -123,25 +149,31 @@ Each task includes a concrete file path, an exact code snippet, and a verificati
 
 ## 5. Current Risks & Mitigations
 
-| Risk | Likelihood | Impact | Mitigation |
+| Risk | Likelihood | Impact | Status |
 |---|---|---|---|
-| Repo public history exposing `users.sql` (RISK-011) | Unknown (depends on remote visibility) | Critical (RA 10173) | Confirm remote visibility; execute P0; notify DPO if public |
-| Production deploy with `APP_DEBUG=true` (RISK-001) | High while v1 is in effect | Critical (info disclosure → escalation) | P1-C hardens `.env.example` and `render-start.sh` |
-| Deactivated user retains access (RISK-002, RISK-012) | High under v1 | High (financial integrity) | P1-A + P1-B + P1-D, gated by Pest tests in P4 |
-| Cashier reading recipes/ingredients (RBAC drift) | Medium | Medium (cost data leak) | P2-D adds role middleware |
-| Audit log tampering by Admin role (RISK-003, RISK-004) | Medium | High | P3-C adds DB triggers for append-only |
-| Build artifacts leaking dev info | Medium | Low | P0 removes them; pre-commit hook (P2-H) blocks reintroduction |
+| Repo public history exposing `users.sql` (RISK-011) | Unknown (depends on remote visibility) | Critical (RA 10173) | **Open.** Working tree scrubbed; history rewrite + DPO notification (if applicable) still pending. |
+| Production deploy with `APP_DEBUG=true` (RISK-001) | Was high under v1 | Critical | **Closed (P1-C).** `render-start.sh` refuses to start; production template ships `APP_DEBUG=false`. |
+| Deactivated user retains access (RISK-002, RISK-012) | Was high under v1 | High (financial integrity) | **Closed (P1-A + P1-B + P1-D).** Pinned by three Pest tests. |
+| Cashier reading recipes/ingredients (RBAC drift) | Was medium | Medium (cost data leak) | **Closed (P2-D).** Pinned by `RbacEnforcementTest`. |
+| Broken export leaking stack traces (F-06) | Was high — every admin click | Medium | **Closed (P2-B).** Pinned by `WasteLogsExportTest`. |
+| Audit log tampering by Admin role (RISK-003, RISK-004) | Medium | High | **Open.** Scheduled for P3-C (DB triggers + Eloquent observer). |
+| No write-endpoint throttling (RISK-003) | Medium | High | **Open.** Scheduled for P3-D. |
+| Default seed credentials | Was high | High | **Closed (P2-A).** Random per-run; seeder refuses production. |
+| File upload size/dimension abuse (RISK-009) | Was low | Critical (storage exhaustion / RCE adjacency) | **Closed (P2-G).** EXIF stripping pending dependency approval. |
+| Build artifacts leaking dev info | Was medium | Low | **Closed (P0-1 + P2-H).** Pre-commit hook blocks reintroduction. |
 
 ---
 
 ## 6. Schedule & Next Milestones
 
-| Date | Milestone | Owner |
+| Date | Milestone | Status / Owner |
 |---|---|---|
-| 2026-05-15 | **P0 complete**: repo scrubbed, admin password rotated, hooks installed | Dev team |
-| 2026-05-22 | **P1 complete**: 4 critical-path code changes committed and pest-verified | Dev team + ISO |
-| 2026-05-29 | **P2 complete**: hardening commits merged | Dev team |
-| 2026-06-15 | **P3 + P4 complete**: lockout, idle timeout, audit immutability, full test suite, CI gate | Dev team |
+| 2026-05-15 | **P0 (partial)**: working tree scrubbed; hooks installed; admin password rotation + git-history rewrite pending | Dev team — code part **done**, operational part pending |
+| 2026-05-15 | **P1 complete**: 4 critical-path code changes committed and Pest-verified | **Done.** |
+| 2026-05-15 | **P2 complete**: 5 hardening commits merged with 3 Pest test files | **Done.** |
+| 2026-05-22 | **P0 operational**: history rewrite executed on mirror clone; force-push to remote; admin password rotated | Dev team + ISO |
+| 2026-06-08 | **P3 complete**: lockout (P3-A), idle timeout (P3-B), audit immutability (P3-C), write throttling (P3-D), password change (P3-E) | Dev team |
+| 2026-06-15 | **P4 broader**: composer audit + php artisan test in CI gate; RBAC negative tests for the other write endpoints | Dev team |
 | 2026-06-22 | Re-audit (internal); produce UMDC-AUDIT-2026-03 | ISO |
 | 2026-06-30 | Operations Manager sign-off; **production cut-over candidate date** | ISO + Ops Manager |
 | 2026-09-30 | First quarterly access-review per §4.10.h | IT Management + ISO |
@@ -150,11 +182,12 @@ Each task includes a concrete file path, an exact code snippet, and a verificati
 
 ## 7. Open Items Requiring Decisions
 
-1. **Repository remote history** — Was the repo ever public? Answering this triggers (or rules out) the RA 10173 NPC 72-hour clock for F-03. *Owner: ISO. Deadline: today.*
+1. **Repository remote history** — Was the repo ever public? Answering this triggers (or rules out) the RA 10173 NPC 72-hour clock for F-03. *Owner: ISO. Deadline: immediate.* **Still open.**
 2. **Production hosting** — The `Dockerfile` targets Render; the policy mentions Supabase + GoDaddy. Which is the production target for the cut-over? Affects §4.4 RISK-010 mitigations. *Owner: IT Management.*
-3. **Password reset for terminal users** — Anonymous password reset is **out of scope** for shared POS terminals (per audit recommendation). Authenticated self-service password change (P3-E) is in scope. Confirm with Ops Manager.
-4. **EXIF stripping on uploads** — Requires Intervention Image dependency. Approve before P2-G ships, or accept residual risk (no EXIF strip; size/MIME/dimension limits only).
-5. **Tablet kiosk mode** — POS tablets should run in Android/iPadOS kiosk mode to block escape-to-OS. *Owner: IT Management. Not in software scope but a §4.12 control.*
+3. **Password reset for terminal users** — Anonymous password reset is out of scope for shared POS terminals (per audit recommendation). Authenticated self-service password change (P3-E) is in scope. Confirm with Ops Manager.
+4. **EXIF stripping on uploads** — P2-G shipped without EXIF stripping (size/MIME/dimension limits only). Approve Intervention Image dependency to close the residual gap, or accept as a documented exception.
+5. **Tablet kiosk mode** — POS tablets should run in Android/iPadOS kiosk mode to block escape-to-OS. *Owner: IT Management.* Not in software scope but a §4.12 control.
+6. **CSP `'unsafe-inline'` carve-out** — P2-E ships CSP with `'unsafe-inline'` for style and script because the legacy Blade views inline both. Decide whether to schedule the nonce migration (P3-F, new) or accept the residual risk.
 
 ---
 
