@@ -53,8 +53,14 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::put('/recipes/{recipe}', [RecipeController::class, 'update'])->name('recipes.update');
     Route::delete('/recipes/{recipe}', [RecipeController::class, 'destroy'])->name('recipes.destroy');
 });
-Route::get('/recipes/{product}', [RecipeController::class, 'show'])->name('recipes.show')->middleware('auth');
-Route::get('/ingredients/all', function () {return \App\Models\Ingredient::select('id', 'name', 'unit')->get();})->middleware('auth');
+// Read-only recipe + ingredient catalog: restricted per RBAC matrix
+// (UMDC-ISP-2026-02 §4.10.c). Cashier role must NOT reach these.
+Route::middleware(['auth', 'role:admin,inventory_manager,kitchen_manager'])->group(function () {
+    Route::get('/recipes/{product}', [RecipeController::class, 'show'])->name('recipes.show');
+    Route::get('/ingredients/all', function () {
+        return \App\Models\Ingredient::select('id', 'name', 'unit')->get();
+    })->name('ingredients.all');
+});
 
 // === Analysis and Reporting (Admin only) ===
 Route::middleware(['auth', 'role:admin'])->group(function () {
