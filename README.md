@@ -1,59 +1,86 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# UMDC Dining Center System
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Laravel-based web application for the **University of Mindanao Dining Center (UMDC)**, covering five integrated subsystems:
 
-## About Laravel
+| Code | Subsystem |
+|------|-----------|
+| POSOTS | Point-of-Sale & Order-Taking System |
+| MPCS   | Menu & Pricing Configuration System |
+| ISMS   | Inventory & Stock Management System |
+| KPMS   | Kitchen Production Management System |
+| CVAM   | Cost & Variance Analysis Module |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+The system is currently undergoing security hardening per **UMDC-SECPLAN-2026-01** (see [`Documents/Security-Implementation-Plan.md`](Documents/Security-Implementation-Plan.md)).
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Requirements
 
-## Learning Laravel
+- PHP **8.2+**
+- Composer 2.x
+- Node.js 18+ / npm
+- MySQL 8.x (production) or SQLite (local dev/test)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Setup (local dev)
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+npm install
+npm run build
+git config core.hooksPath .githooks   # enable pre-commit secret scan (UMDC-ISP-2026-02 §4.8)
+php artisan serve
+```
 
-## Laravel Sponsors
+Combined dev runner (server + queue + Vite):
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```bash
+composer dev
+```
 
-### Premium Partners
+## Tests
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```bash
+php artisan test                    # full Pest suite
+php artisan test --filter Security  # security-only subset
+```
 
-## Contributing
+---
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Security Posture
 
-## Code of Conduct
+Security work is tracked across waves P0 → P4 of the implementation plan:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Wave | Scope | Status |
+|------|-------|--------|
+| P0   | Sensitive-file scrub, hardened `.gitignore`, pre-commit secret hook | Done |
+| P1   | Reject inactive users at login, real `POST /logout`, hardened env defaults, `EnsureUserIsActive` middleware | Done |
+| P2   | Refuse seeder in prod, RBAC on recipe/ingredient reads, `SecureHeaders`, image upload validation | Done |
+| P3-A | Account lockout after 5 failed logins (15-min window) | Done |
+| P3-B | Per-role idle timeout (cashier 15 min, others 30 min) | Done |
+| P3-C | Append-only audit log tables (DB triggers + `ImmutableAuditLog` trait) | Done |
+| P3-D | Rate limits on state-changing endpoints (writes 60/min, sensitive 10/min) | Done |
+| P3-E | Authenticated password change (12-char min, history of last 5, HIBP `uncompromised()`, session rotation, 90-day rotation middleware) | Done |
+| P4   | Pest feature/unit tests, `composer audit` boot gate, CI workflow | In progress |
 
-## Security Vulnerabilities
+### Known dependency suppression
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+`composer.json` ignores Packagist advisory **PKSA-z3gr-8qht-p93v** during `composer audit`. The suppression must be re-evaluated whenever the affected package is upgraded, and removed once a fixed version is adopted.
+
+### Relevant artifacts
+
+- [`Documents/Security-Implementation-Plan.md`](Documents/Security-Implementation-Plan.md) — plan of record
+- [`VERIFICATION.md`](VERIFICATION.md) — phase verification log
+- [`CONTEXT.md`](CONTEXT.md) — security-work context summary
+
+> The full UMDC Information Security Policy and Security Audit Log are kept **out of this repository** by policy. Contact the ISO for access.
+
+## Reporting a Vulnerability
+
+Do **not** open a public issue. Email the project maintainer with reproduction steps and impact assessment. Disclosures are handled per UMDC-ISP-2026-02 §4.13.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+The Laravel framework is MIT-licensed. UMDC-specific code is the property of the University of Mindanao Dining Center.

@@ -41,3 +41,27 @@ migrate_output.txt
 # PDF text-extraction scratch files
 Documents/_*.txt
 Documents/_*.py
+
+# --- Restricted institutional documents — never commit ---
+# These are kept out of the repo per the security audit pre-push review.
+# Contact the ISO for access.
+Documents/UMDC Information Security Policy.pdf
+Documents/UMDC Information Security Policy.txt
+Documents/University of Mindanao Dining Center System.pdf
+Documents/University of Mindanao Dining Center System.txt
+Documents/Security-Audit-Log.md
+Documents/Security-Audit-Log.html
+
+# --- Editor / OS scratch ---
+*.swp
+*.swo
+*~
+.history/
+
+# --- Test & coverage artifacts ---
+/coverage
+/.phpunit.coverage
+.phpunit.cache.*
+
+# --- Local Claude / AI assistant state (machine-specific) ---
+.claude/settings.local.json
