@@ -22,3 +22,22 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# --- Sensitive data — never commit (UMDC-ISP-2026-02 §4.11.3) ---
+*.sql
+!database/migrations/*.sql
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Ad-hoc / dev artifacts that historically leaked PII or dev paths
+fix_db.php
+build_output.txt
+migrate_output.txt
+*.dump
+*.bak
+
+# PDF text-extraction scratch files
+Documents/_*.txt
+Documents/_*.py
