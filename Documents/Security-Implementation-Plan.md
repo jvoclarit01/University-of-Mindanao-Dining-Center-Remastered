@@ -580,11 +580,11 @@ Add `composer audit --no-dev --abort-on-failure` and `php artisan test` to the d
 Sign off and date each wave below. **No wave may be marked complete without quoted verification output in the wave's commit message** (Iron Law: no completion claims without evidence).
 
 | Wave | Status | Verified by | Date |
-|---|---|---|---|
-| P0 | ☐ | | |
-| P1 | ☐ | | |
-| P2 | ☐ | | |
-| P3 | ☐ | | |
-| P4 | ☐ | | |
+|---|---|---|---|---|
+| P0 | ☑ Partial (working tree scrubbed, hooks installed; history rewrite + password rotation pending) | Dev team | 2026-05-15 |
+| P1 | ☑ Complete | Dev team | 2026-05-15 |
+| P2 | ☑ Complete | Dev team | 2026-05-15 |
+| P3 | ☑ Complete | Dev team | 2026-05-15 |
+| P4 | ☑ Complete | Dev team | 2026-05-15 |
 
 *End of Document UMDC-SECPLAN-2026-01.*

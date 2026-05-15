@@ -5,6 +5,7 @@ use Illuminate\Http\Request;
 use App\Models\IngredientAuditLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 class IngredientController extends Controller
 {
     public function index(Request $request)
@@ -178,10 +179,11 @@ class IngredientController extends Controller
             ]);
 
             DB::commit();
-            return redirect()->back()->with('success', 'Stock updated successfully! Added ' . $validated['quantity'] . ' ' . $ingredient->unit . ' of ' . $ingredient->name);
+            return redirect()->back()->with('success', 'Ingredient added successfully!');
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withErrors(['error' => 'Stock-in failed: ' . $e->getMessage()]);
+            Log::error('Ingredient store failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return redirect()->back()->withErrors(['error' => 'An unexpected error occurred while adding the ingredient. Please try again.']);
         }
     }
 
@@ -207,6 +209,19 @@ class IngredientController extends Controller
             $oldStock = $ingredient->stock;
             $newStock = $oldStock - $validated['quantity'];
 
+            // Threshold alerting per UMDC-ISP-2026-02 §4.3.b: WARN on >=20% stock deduction
+            if ($oldStock > 0 && ($validated['quantity'] / $oldStock) >= 0.20) {
+                Log::channel('stack')->warning('pricing.large-change', [
+                    'ingredient_id'   => $ingredient->id,
+                    'ingredient_name' => $ingredient->name,
+                    'old_stock'       => $oldStock,
+                    'deduct_quantity' => $validated['quantity'],
+                    'deduct_pct'      => round($validated['quantity'] / $oldStock * 100, 2),
+                    'reason'          => $validated['reason'],
+                    'user_id'         => Auth::id(),
+                ]);
+            }
+
             $ingredient->update(['stock' => $newStock]);
 
             IngredientAuditLog::create([
@@ -226,7 +241,8 @@ class IngredientController extends Controller
             return redirect()->back()->with('success', 'Stock out recorded! Removed ' . $validated['quantity'] . ' ' . $ingredient->unit . ' of ' . $ingredient->name . ' (' . $validated['reason'] . ')');
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withErrors(['quantity' => $e->getMessage()]);
+            Log::error('Stock-out failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return redirect()->back()->withErrors(['quantity' => 'An unexpected error occurred during stock-out. Please try again.']);
         }
     }
 
@@ -262,7 +278,8 @@ class IngredientController extends Controller
             return redirect()->back()->with('success', 'Product stock updated! Added ' . $validated['quantity'] . ' to ' . $product->name);
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withErrors(['error' => 'Product stock update failed: ' . $e->getMessage()]);
+            Log::error('Product stock-in failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return redirect()->back()->withErrors(['error' => 'An unexpected error occurred during product stock-in. Please try again.']);
         }
     }
 

@@ -83,6 +83,9 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": ["PKSA-z3gr-8qht-p93v"]
         }
     },
     "minimum-stability": "stable",

@@ -35,6 +35,7 @@ class UserFactory extends Factory
             'is_active' => true,
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= Hash::make('factory-fixture-only'),
+            'password_changed_at' => now(),
         ];
     }
 }

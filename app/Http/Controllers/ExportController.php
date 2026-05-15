@@ -20,7 +20,7 @@ class ExportController extends Controller
         if ($request->filled('search')) {
             $query->where('order_id', 'like', '%' . $request->search . '%');
         }
-        $rows = $query->get();
+        $rows = $query->limit(10000)->get();
 
         return $this->streamCsv('POS Transaction History', $request, 
             ['Order ID', 'Date & Time', 'Items Sold', 'Payment Method', 'Grand Total', 'Cashier'],
@@ -49,7 +49,7 @@ class ExportController extends Controller
         if ($request->filled('action')) {
             $query->where('action', $request->action);
         }
-        $rows = $query->get();
+        $rows = $query->limit(10000)->get();
 
         return $this->streamCsv('Product Audit Log', $request, 
             ['Product Name', 'Action', 'Date & Time', 'User', 'Previous Price', 'New Price'],
@@ -78,7 +78,7 @@ class ExportController extends Controller
         if ($request->filled('action')) {
             $query->where('action', $request->action);
         }
-        $rows = $query->get();
+        $rows = $query->limit(10000)->get();
 
         return $this->streamCsv('Stock History', $request, 
             ['Item Name', 'Action', 'Date & Time', 'User', 'Unit Cost', 'Total Cost'],
@@ -107,7 +107,7 @@ class ExportController extends Controller
         if ($request->filled('action')) {
             $query->where('action', $request->action);
         }
-        $rows = $query->get();
+        $rows = $query->limit(10000)->get();
 
         return $this->streamCsv('Ingredient History', $request,
             ['Ingredient', 'Action', 'Date & Time', 'User', 'Old Stock', 'New Stock'],
@@ -136,7 +136,7 @@ class ExportController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
-        $rows = $query->get();
+        $rows = $query->limit(10000)->get();
 
         return $this->streamCsv('Kitchen Production Logs', $request,
             ['Product', 'Times Cooked', 'Servings', 'Status', 'User', 'Ingredients Used', 'Waste Reason', 'Date & Time'],
@@ -165,7 +165,7 @@ class ExportController extends Controller
         if ($request->filled('search')) {
             $query->where('product_name', 'like', '%' . $request->search . '%');
         }
-        $rows = $query->get();
+        $rows = $query->limit(10000)->get();
 
         return $this->streamCsv('Waste Logs', $request,
             ['Product Name', 'Action', 'Date & Time', 'User', 'Old Price'],
@@ -252,9 +252,11 @@ class ExportController extends Controller
     private function applyDateRange($query, Request $request)
     {
         if ($request->filled('date_from')) {
+            $request->validate(['date_from' => 'date_format:Y-m-d']);
             $query->whereDate('created_at', '>=', Carbon::parse($request->date_from));
         }
         if ($request->filled('date_to')) {
+            $request->validate(['date_to' => 'date_format:Y-m-d']);
             $query->whereDate('created_at', '<=', Carbon::parse($request->date_to));
         }
     }

@@ -10,6 +10,7 @@ use App\Models\IngredientAuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class KitchenProductionController extends Controller
 {
@@ -109,7 +110,8 @@ class KitchenProductionController extends Controller
             return response()->json(['success' => true, 'log' => $log->load('deductions')]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['error' => 'Production failed: ' . $e->getMessage()], 500);
+            Log::error('Production start failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return response()->json(['error' => 'An unexpected error occurred while starting production. Please try again.'], 500);
         }
     }
 
@@ -143,7 +145,8 @@ class KitchenProductionController extends Controller
             return response()->json(['success' => true, 'log' => $log]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['success' => false, 'message' => 'Status update failed: ' . $e->getMessage()], 500);
+            Log::error('Kitchen status update failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return response()->json(['success' => false, 'message' => 'An unexpected error occurred. Please try again.'], 500);
         }
     }
 
@@ -191,7 +194,8 @@ class KitchenProductionController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['success' => false, 'message' => 'Stock-in failed: ' . $e->getMessage()], 500);
+            Log::error('Shift stock-in failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return response()->json(['success' => false, 'message' => 'An unexpected error occurred during shift stock-in. Please try again.'], 500);
         }
     }
 
@@ -253,7 +257,8 @@ class KitchenProductionController extends Controller
             return response()->json(['success' => true, 'message' => 'Batch cancelled and ingredients refunded.']);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['success' => false, 'message' => 'Cancellation failed: ' . $e->getMessage()], 500);
+            Log::error('Production cancellation failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return response()->json(['success' => false, 'message' => 'An unexpected error occurred during cancellation. Please try again.'], 500);
         }
     }
 
@@ -273,6 +278,7 @@ class KitchenProductionController extends Controller
             $query->where('product_name', 'like', '%' . $request->search . '%');
         }
         if ($request->filled('date')) {
+            $request->validate(['date' => 'date_format:Y-m-d']);
             $query->whereDate('created_at', $request->date);
         }
         if ($request->filled('status')) {

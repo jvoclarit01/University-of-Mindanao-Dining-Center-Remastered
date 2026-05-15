@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // HSTS (on HTTPS only) on every web response. Ref: §4.11.1.
         $middleware->web(append: [
             \App\Http\Middleware\EnsureUserIsActive::class,
+            \App\Http\Middleware\PasswordRotationNeeded::class,
             \App\Http\Middleware\ScopedIdleTimeout::class,
             \App\Http\Middleware\SecureHeaders::class,
         ]);

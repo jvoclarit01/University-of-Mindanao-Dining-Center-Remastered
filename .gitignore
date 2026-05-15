@@ -63,5 +63,9 @@ Documents/Security-Audit-Log.html
 /.phpunit.coverage
 .phpunit.cache.*
 
+# --- Forge planning / workspace artifacts ---
+.forge/
+.forge-plan.md
+
 # --- Local Claude / AI assistant state (machine-specific) ---
 .claude/settings.local.json

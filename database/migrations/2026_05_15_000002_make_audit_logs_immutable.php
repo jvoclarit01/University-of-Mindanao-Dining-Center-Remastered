@@ -26,7 +26,7 @@ return new class extends Migration
             return;
         }
 
-        foreach (['product_audit_logs', 'ingredient_audit_logs'] as $table) {
+        foreach (['product_audit_logs', 'ingredient_audit_logs', 'kitchen_production_logs'] as $table) {
             if (! Schema::hasTable($table)) {
                 continue;
             }
@@ -59,7 +59,7 @@ return new class extends Migration
             return;
         }
 
-        foreach (['product_audit_logs', 'ingredient_audit_logs'] as $table) {
+        foreach (['product_audit_logs', 'ingredient_audit_logs', 'kitchen_production_logs'] as $table) {
             DB::unprepared("DROP TRIGGER IF EXISTS no_update_{$table}");
             DB::unprepared("DROP TRIGGER IF EXISTS no_delete_{$table}");
         }

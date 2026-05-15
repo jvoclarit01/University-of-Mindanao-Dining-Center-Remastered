@@ -21,7 +21,7 @@ fi
 # advisory does not halt operations during the meal rush, but the warning
 # is logged for the ISO weekly review (UMDC-ISP-2026-02 §4.14.1).
 if command -v composer >/dev/null 2>&1; then
-    composer audit --no-dev --format=plain || echo "WARN: composer audit reported issues — review immediately"
+    composer audit --no-dev --abort-on-failure || { echo "FATAL: composer audit found vulnerable dependencies — deploy blocked (UMDC-ISP-2026-02 §4.14.1)"; exit 1; }
 fi
 
 # --- Caches ---------------------------------------------------------------

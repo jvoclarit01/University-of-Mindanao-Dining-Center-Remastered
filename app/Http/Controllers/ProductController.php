@@ -5,6 +5,7 @@ use App\Models\ProductAuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 class ProductController extends Controller
 {
     public function index(Request $request)
@@ -51,7 +52,8 @@ class ProductController extends Controller
             return redirect()->back()->with('success', 'Product stock marked as wasted.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withErrors(['error' => 'Waste logging failed: ' . $e->getMessage()]);
+            Log::error('Waste logging failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return redirect()->back()->withErrors(['error' => 'An unexpected error occurred during waste logging. Please try again.']);
         }
     }
     public function update(Request $request, Product $product)
@@ -87,6 +89,21 @@ class ProductController extends Controller
         $product->name     = $request->name;
         $product->category = $request->category;
         $product->price    = $request->price;
+
+        // Threshold alerting per UMDC-ISP-2026-02 §4.3.b: WARN on >=10% price change
+        $oldPrice = (float) $oldValues['price'];
+        $newPrice = (float) $request->price;
+        if ($oldPrice > 0 && abs(($newPrice - $oldPrice) / $oldPrice) >= 0.10) {
+            Log::channel('stack')->warning('pricing.large-change', [
+                'product_id'   => $product->id,
+                'product_name' => $product->name,
+                'old_price'    => $oldPrice,
+                'new_price'    => $newPrice,
+                'change_pct'   => round(($newPrice - $oldPrice) / $oldPrice * 100, 2),
+                'user_id'      => Auth::id(),
+            ]);
+        }
+
         $product->save();
 
         $newValues = [

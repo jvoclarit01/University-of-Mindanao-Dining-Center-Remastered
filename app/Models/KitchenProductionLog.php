@@ -1,9 +1,11 @@
 <?php
 namespace App\Models;
+use App\Models\Concerns\ImmutableAuditLog;
 use Illuminate\Database\Eloquent\Model;
 
 class KitchenProductionLog extends Model
 {
+    use ImmutableAuditLog;
     protected $fillable = [
         'user_id',
         'product_id',

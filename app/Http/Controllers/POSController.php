@@ -7,6 +7,7 @@ use App\Models\TransactionItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class POSController extends Controller
 {
@@ -114,7 +115,8 @@ class POSController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['error' => 'Checkout failed: ' . $e->getMessage()], 500);
+            Log::error('Checkout failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            return response()->json(['error' => 'An unexpected error occurred during checkout. Please try again.'], 500);
         }
     }
 
@@ -126,6 +128,7 @@ class POSController extends Controller
             $query->where('order_id', 'like', '%' . $request->search . '%');
         }
         if ($request->filled('date')) {
+            $request->validate(['date' => 'date_format:Y-m-d']);
             $query->whereDate('created_at', $request->date);
         }
 

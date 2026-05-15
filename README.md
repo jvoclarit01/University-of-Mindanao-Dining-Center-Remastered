@@ -10,7 +10,9 @@ Laravel-based web application for the **University of Mindanao Dining Center (UM
 | KPMS   | Kitchen Production Management System |
 | CVAM   | Cost & Variance Analysis Module |
 
-The system is currently undergoing security hardening per **UMDC-SECPLAN-2026-01** (see [`Documents/Security-Implementation-Plan.md`](Documents/Security-Implementation-Plan.md)).
+**Repository:** [github.com/jvoclarit01/University-of-Mindanao-Dining-Center-Remastered](https://github.com/jvoclarit01/University-of-Mindanao-Dining-Center-Remastered)
+
+Security hardening has been completed per **UMDC-SECPLAN-2026-01** (see [`Documents/Security-Implementation-Plan.md`](Documents/Security-Implementation-Plan.md)).
 
 ---
 
@@ -63,7 +65,7 @@ Security work is tracked across waves P0 → P4 of the implementation plan:
 | P3-C | Append-only audit log tables (DB triggers + `ImmutableAuditLog` trait) | Done |
 | P3-D | Rate limits on state-changing endpoints (writes 60/min, sensitive 10/min) | Done |
 | P3-E | Authenticated password change (12-char min, history of last 5, HIBP `uncompromised()`, session rotation, 90-day rotation middleware) | Done |
-| P4   | Pest feature/unit tests, `composer audit` boot gate, CI workflow | In progress |
+| P4   | Pest feature/unit tests (13 tests, 101 assertions), `composer audit` boot gate, CI workflow | Done |
 
 ### Known dependency suppression
 

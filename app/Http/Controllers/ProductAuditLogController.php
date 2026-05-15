@@ -16,8 +16,8 @@ class ProductAuditLogController extends Controller
         }
 
         if ($request->filled('date')) {
-            $date = Carbon::parse($request->date);
-            $query->whereDate('created_at', $date);
+            $request->validate(['date' => 'date_format:Y-m-d']);
+            $query->whereDate('created_at', $request->date);
         }
          if ($request->filled('action')) {
         $query->where('action', $request->action);
@@ -43,8 +43,8 @@ class ProductAuditLogController extends Controller
         }
 
         if ($request->filled('date')) {
-            $date = Carbon::parse($request->date);
-            $query->whereDate('created_at', $date);
+            $request->validate(['date' => 'date_format:Y-m-d']);
+            $query->whereDate('created_at', $request->date);
         }
 
         if ($request->filled('user_id')) {
