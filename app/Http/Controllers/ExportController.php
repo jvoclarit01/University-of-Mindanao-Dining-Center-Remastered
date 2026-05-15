@@ -266,31 +266,43 @@ class ExportController extends Controller
     {
         $dateFrom = $request->input('date_from', 'All');
         $dateTo = $request->input('date_to', 'All');
-        $dateLabel = ($dateFrom !== 'All' || $dateTo !== 'All') 
-            ? "Date Range: {$dateFrom} to {$dateTo}" 
+        $dateLabel = ($dateFrom !== 'All' || $dateTo !== 'All')
+            ? "Date Range: {$dateFrom} to {$dateTo}"
             : "Date Range: All Records";
 
         $timestamp = now()->format('Y-m-d_His');
         $fullFilename = "{$filename}_{$timestamp}.csv";
 
-        return response()->streamDownload(function () use ($title, $dateLabel, $headers, $data) {
+        // CSV / Excel formula-injection defense (OWASP):
+        // any cell that begins with =, +, -, @, TAB, or CR is interpreted as
+        // a formula by Excel / LibreOffice / Numbers. Prefix such cells with
+        // a single quote so the value renders literally instead of executing.
+        $safeCell = static function ($v) {
+            if (is_string($v) && $v !== '' && preg_match("/^[=+\-@\t\r]/", $v) === 1) {
+                return "'" . $v;
+            }
+            return $v;
+        };
+        $safeRow = static fn (array $row) => array_map($safeCell, $row);
+
+        return response()->streamDownload(function () use ($title, $dateLabel, $headers, $data, $safeRow) {
             $handle = fopen('php://output', 'w');
             // BOM for Excel UTF-8
             fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
             // Title row
-            fputcsv($handle, [$title]);
-            fputcsv($handle, [$dateLabel]);
-            fputcsv($handle, ['Generated: ' . now()->format('m/d/Y h:i A')]);
+            fputcsv($handle, $safeRow([$title]));
+            fputcsv($handle, $safeRow([$dateLabel]));
+            fputcsv($handle, $safeRow(['Generated: ' . now()->format('m/d/Y h:i A')]));
             fputcsv($handle, []); // blank line
             // Headers
-            fputcsv($handle, $headers);
+            fputcsv($handle, $safeRow($headers));
             // Data
             foreach ($data as $row) {
-                fputcsv($handle, $row);
+                fputcsv($handle, $safeRow($row));
             }
             // Total count
             fputcsv($handle, []);
-            fputcsv($handle, ['Total Records: ' . count($data)]);
+            fputcsv($handle, $safeRow(['Total Records: ' . count($data)]));
             fclose($handle);
         }, $fullFilename, [
             'Content-Type' => 'text/csv; charset=UTF-8',

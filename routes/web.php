@@ -135,14 +135,32 @@ Route::middleware(['auth', 'role:admin', 'throttle:writes'])->group(function () 
     Route::get('/wastelogs', [ProductAuditLogController::class, 'wasteLogs'])->name('waste.logs');
 });
 
-// === Export Routes (Authenticated) ===
+// === Export Routes — RBAC mirrors the source view's role gate ===
+// Each export must inherit the role policy of the in-app view it shadows,
+// otherwise a lower-privilege session can exfiltrate restricted data via
+// the export endpoint (audit finding 2026-05-15-V1, broken access control).
 Route::middleware('auth')->prefix('export')->group(function () {
-    Route::get('/pos-history', [ExportController::class, 'posHistory'])->name('export.pos-history');
-    Route::get('/pricing-history', [ExportController::class, 'pricingHistory'])->name('export.pricing-history');
-    Route::get('/stock-history', [ExportController::class, 'stockHistory'])->name('export.stock-history');
-    Route::get('/ingredient-history', [ExportController::class, 'ingredientHistory'])->name('export.ingredient-history');
-    Route::get('/kitchen-logs', [ExportController::class, 'kitchenLogs'])->name('export.kitchen-logs');
-    Route::get('/waste-logs', [ExportController::class, 'wasteLogs'])->name('export.waste-logs');
-    Route::get('/cost-variance', [ExportController::class, 'costVariance'])->name('export.cost-variance');
-    Route::get('/yield-forecasting', [ExportController::class, 'yieldForecasting'])->name('export.yield-forecasting');
+    // Admin-only reports (CVAM + pricing + waste).
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/pricing-history',   [ExportController::class, 'pricingHistory'])->name('export.pricing-history');
+        Route::get('/waste-logs',        [ExportController::class, 'wasteLogs'])->name('export.waste-logs');
+        Route::get('/cost-variance',     [ExportController::class, 'costVariance'])->name('export.cost-variance');
+        Route::get('/yield-forecasting', [ExportController::class, 'yieldForecasting'])->name('export.yield-forecasting');
+    });
+
+    // Inventory scope (ISMS).
+    Route::middleware('role:admin,inventory_manager')->group(function () {
+        Route::get('/stock-history',      [ExportController::class, 'stockHistory'])->name('export.stock-history');
+        Route::get('/ingredient-history', [ExportController::class, 'ingredientHistory'])->name('export.ingredient-history');
+    });
+
+    // Kitchen scope (KPMS).
+    Route::middleware('role:admin,kitchen_manager')->group(function () {
+        Route::get('/kitchen-logs', [ExportController::class, 'kitchenLogs'])->name('export.kitchen-logs');
+    });
+
+    // POS scope (POSOTS).
+    Route::middleware('role:admin,cashier')->group(function () {
+        Route::get('/pos-history', [ExportController::class, 'posHistory'])->name('export.pos-history');
+    });
 });
